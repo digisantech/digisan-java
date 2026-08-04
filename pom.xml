@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>br.com.digisan</groupId>
     <artifactId>digisan-java</artifactId>
-    <version>1.0.11</version>
+    <version>1.0.12</version>
     <name>digisan-java</name>
     <description>DIGISAN Java Bindins</description>
     <url>https://github.com/digisantech/digisan-java</url>
@@ -110,6 +110,14 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-gpg-plugin</artifactId>
                     <version>1.6</version>
+                    <configuration>
+                        <!-- gpg 2.1+ em CI headless: força loopback e evita o pinentry/TTY
+                             ("Inappropriate ioctl for device"). Passphrase vem de MAVEN_GPG_PASSPHRASE. -->
+                        <gpgArguments>
+                            <arg>--pinentry-mode</arg>
+                            <arg>loopback</arg>
+                        </gpgArguments>
+                    </configuration>
                     <executions>
                         <execution>
                             <id>sign-artifacts</id>
