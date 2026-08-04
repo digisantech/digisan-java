@@ -2,6 +2,7 @@ name: Publish package to the Maven Central Repository
 on:
   release:
     types: [created]
+  workflow_dispatch: {}   # permite publicar manualmente a partir da main (sem criar release/tag)
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -15,11 +16,11 @@ jobs:
       - name: Set up Maven Central Repository
         uses: actions/setup-java@v3
         with:
-          java-version: '8'
+          java-version: '11'                # central-publishing-maven-plugin exige JDK 11+ (target continua 8)
           distribution: 'temurin'
-          server-id: ossrh
-          server-username: OSSRH_USERNAME
-          server-password: OSSRH_TOKEN
+          server-id: central                # id do server casa com <publishingServerId>central</publishingServerId> no pom
+          server-username: OSSRH_USERNAME   # env com o USERNAME do token do Central Portal
+          server-password: OSSRH_TOKEN      # env com o PASSWORD do token do Central Portal
           gpg-private-key: ${{ secrets.GPG_SIGNING_KEY }} # Value of the GPG private key to import
           gpg-passphrase: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
 
