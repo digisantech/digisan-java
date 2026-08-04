@@ -25,6 +25,12 @@ public class Servico {
     private String codigoTributacaoMunicipio;
 
     @Expose
+    private String codigoNbs;
+
+    @Expose
+    private IBSCBS ibscbs;
+
+    @Expose
     private IndicadorExigibilidade indicadorExigibilidade;
 
     @Expose
@@ -103,6 +109,22 @@ public class Servico {
 
     public void setCodigoTributacaoMunicipio(String codigoTributacaoMunicipio) {
         this.codigoTributacaoMunicipio = codigoTributacaoMunicipio;
+    }
+
+    public String getCodigoNbs() {
+        return codigoNbs;
+    }
+
+    public void setCodigoNbs(String codigoNbs) {
+        this.codigoNbs = codigoNbs;
+    }
+
+    public IBSCBS getIbscbs() {
+        return ibscbs;
+    }
+
+    public void setIbscbs(IBSCBS ibscbs) {
+        this.ibscbs = ibscbs;
     }
 
     public IndicadorExigibilidade getIndicadorExigibilidade() {
