@@ -18,6 +18,9 @@ public class Nfse extends Model<String> {
     private String idExterno;
 
     @Expose
+    private Boolean enviarPorEmail;
+
+    @Expose
     private LocalDate competencia;
 
     @Expose
@@ -57,6 +60,14 @@ public class Nfse extends Model<String> {
 
     public void setIdExterno(String idExterno) {
         this.idExterno = idExterno;
+    }
+
+    public Boolean getEnviarPorEmail() {
+        return enviarPorEmail;
+    }
+
+    public void setEnviarPorEmail(Boolean enviarPorEmail) {
+        this.enviarPorEmail = enviarPorEmail;
     }
 
     public LocalDate getCompetencia() {

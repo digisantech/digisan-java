@@ -5,10 +5,9 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="a4b3e855-0b56-468c-8784-df0952bf288d" name="Changes" comment="Tratamento de erro">
-      <change beforePath="$PROJECT_DIR$/.github/workflows/maven-publish.yml" beforeDir="false" afterPath="$PROJECT_DIR$/.github/workflows/maven-publish.yml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/br/com/digisan/model/Digisan.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/br/com/digisan/model/Digisan.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/br/com/digisan/model/nfse/Nfse.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/br/com/digisan/model/nfse/Nfse.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -26,35 +25,93 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0486708300785045E-20" />
+      <entry key="MS500" value="1.0188396066108291E-4" />
+      <entry key="S2" value="0.15610420211678822" />
+      <entry key="S5" value="1.078811066786496" />
+      <entry key="S10" value="2.4470861395776615" />
+      <entry key="S30" value="5.522232875212981" />
+      <entry key="S60" value="9.629765285195749" />
+      <entry key="M2" value="15.844897604605944" />
+      <entry key="M5" value="23.252289080729003" />
+      <entry key="M10" value="26.769365977049986" />
+      <entry key="M15" value="28.093446112068168" />
+      <entry key="M30" value="29.501805200545466" />
+      <entry key="H1" value="30.23931171795828" />
+      <entry key="H2" value="30.616711681288624" />
+      <entry key="H4" value="30.80761390715215" />
+      <entry key="D1" value="30.96783210117352" />
+      <entry key="W1" value="30.995402043368756" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="1.0000063272060076" />
+      <entry key="MS500" value="1.0912520006659077" />
+      <entry key="S2" value="1.5496267838403814" />
+      <entry key="S5" value="1.796772250171714" />
+      <entry key="S10" value="1.9855806250362695" />
+      <entry key="S30" value="2.422553256388295" />
+      <entry key="S60" value="2.6597095112761315" />
+      <entry key="M2" value="2.814369438567871" />
+      <entry key="M5" value="2.9216386254754974" />
+      <entry key="M10" value="2.9600988157985775" />
+      <entry key="M15" value="2.973236348569257" />
+      <entry key="M30" value="2.986536044295251" />
+      <entry key="H1" value="2.993247357528531" />
+      <entry key="H2" value="2.99661849600106" />
+      <entry key="H4" value="2.9983079502278205" />
+      <entry key="D1" value="2.999717811281449" />
+      <entry key="W1" value="2.999959682905085" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.004100467983093023" />
+      <entry key="MS500" value="0.359263082996759" />
+      <entry key="S2" value="1.2746889663682484" />
+      <entry key="S5" value="2.524147044416892" />
+      <entry key="S10" value="4.138669914298992" />
+      <entry key="S30" value="7.780553399337089" />
+      <entry key="S60" value="12.191811455768267" />
+      <entry key="M2" value="18.60498153661536" />
+      <entry key="M5" value="26.150503860930357" />
+      <entry key="M10" value="29.717417011858682" />
+      <entry key="M15" value="31.05857127057757" />
+      <entry key="M30" value="32.484244696636324" />
+      <entry key="H1" value="33.230500310917066" />
+      <entry key="H2" value="33.61229813984277" />
+      <entry key="H4" value="33.805405170732" />
+      <entry key="D1" value="33.967463704892374" />
+      <entry key="W1" value="33.995349408622594" />
+    </decayedShown>
+  </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 4
 }</component>
   <component name="ProjectId" id="2Yv8SsaJPGlIGX1ZYACcWQxJh0G" />
-  <component name="ProjectLevelVcsManager" settingsEditedManually="true" />
   <component name="ProjectViewState">
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "Application.Main.executor": "Run",
-    "Maven.digisan-java [clean].executor": "Run",
-    "Maven.digisan-java [install].executor": "Run",
-    "Maven.digisan-java [package].executor": "Run",
-    "Maven.digisan-java [site].executor": "Run",
-    "Maven.sign and deploy.executor": "Run",
-    "RunOnceActivity.OpenProjectViewOnStart": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "git-widget-placeholder": "main",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "/home/fauker/dev/projects/digisan/digisan-java",
-    "project.structure.last.edited": "Libraries",
-    "project.structure.proportion": "0.0",
-    "project.structure.side.proportion": "0.2",
-    "settings.editor.selected.configurable": "copyright"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Application.Main.executor&quot;: &quot;Run&quot;,
+    &quot;Maven.digisan-java [clean].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.digisan-java [install].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.digisan-java [package].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.digisan-java [site].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.sign and deploy.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.OpenProjectViewOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/fauker/dev/projects/digisan/digisan-java&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;Libraries&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.0&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;copyright&quot;
   }
-}]]></component>
+}</component>
   <component name="RunManager" selected="Maven.digisan-java [package]">
     <configuration name="Main" type="Application" factoryName="Application" temporary="true" nameIsGenerated="true">
       <option name="MAIN_CLASS_NAME" value="br.com.digisan.Main" />
@@ -87,6 +144,7 @@
                 <option value="javadoc:jar" />
               </list>
             </option>
+            <option name="multimoduleDir" />
             <option name="pomFileName" value="pom.xml" />
             <option name="profilesMap">
               <map />
@@ -116,6 +174,7 @@
                 <option value="source:javadoc" />
               </list>
             </option>
+            <option name="multimoduleDir" />
             <option name="pomFileName" value="pom.xml" />
             <option name="profilesMap">
               <map />
