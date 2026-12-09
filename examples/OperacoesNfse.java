@@ -4,6 +4,7 @@ import br.com.digisan.model.DigisanRequest;
 import br.com.digisan.model.DigisanResponse;
 import br.com.digisan.model.RestClient;
 import br.com.digisan.model.nfse.CodigoCancelamento;
+import br.com.digisan.model.nfse.Nfse;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
@@ -22,14 +23,9 @@ public class OperacoesNfse {
         return new DigisanRequest("GET", "/nfse/" + id).execute();
     }
 
-    public static JsonObject cancelar(String id, CodigoCancelamento codigo, String motivo)
+    public static void cancelar(String id, CodigoCancelamento codigo, String motivo)
             throws DigisanException {
-        DigisanRequest request = new DigisanRequest("POST", "/nfse/" + id + "/cancelar");
-        Map<String, Object> parametros = new HashMap<>();
-        parametros.put("codigo", codigo.getCodigo());
-        parametros.put("motivo", motivo);
-        request.setParameters(parametros);
-        return request.execute();
+        new Nfse().solicitarCancelamento(id, codigo, motivo);
     }
 
     public static JsonObject cadastrarWebhook(String url, String segredo) throws DigisanException {
@@ -40,10 +36,10 @@ public class OperacoesNfse {
         headers.put("Authorization", "Bearer " + segredo);
         parametros.put("headers", headers);
 
-        // RestClient permite verificar o HTTP 201 sem passar por DigisanRequest.
+        // O cadastro de webhook retorna HTTP 201.
         DigisanResponse resposta = new RestClient("POST", Digisan.fullApiUrl("/webhook"), parametros).execute();
         if (resposta.getCode() != 201) {
-            // Preserva o corpo também no formato novo {codigo, mensagem}.
+            // Preserva o status e os detalhes retornados pela API.
             throw new DigisanException(resposta.getCode(), Digisan.fullApiUrl("/webhook"),
                     "POST", String.valueOf(resposta.getBody()));
         }

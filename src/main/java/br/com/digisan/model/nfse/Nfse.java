@@ -39,7 +39,7 @@ public class Nfse extends Model<String> {
     private Map<String, String> metadados;
 
     public void solicitarCancelamento(final String id, CodigoCancelamento codigoCancelamento, String motivo) throws DigisanException {
-        final DigisanRequest request = new DigisanRequest(HttpMethod.POST, "/nfse/cancelar/" + id);
+        final DigisanRequest request = new DigisanRequest(HttpMethod.POST, "/nfse/" + id + "/cancelar");
         Map parameters = new HashMap<>();
         parameters.put("codigo", codigoCancelamento.getCodigo());
         parameters.put("motivo", motivo);

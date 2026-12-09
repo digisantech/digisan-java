@@ -1,29 +1,25 @@
-# Digisan Java
+# DIGISAN Java
 
-Biblioteca Java para integrar seu sistema às APIs da Digisan. Esta versão oferece modelos para **envio de NFS-e** e um cliente HTTP para operações JSON da API.
+Biblioteca Java para integrar seu sistema às APIs da **DIGISAN**, com modelos para emissão de NFS-e e recursos para consulta, cancelamento e acompanhamento dos documentos.
 
-O envio é assíncrono: receber um `id` confirma o recebimento da solicitação. Consulte a nota ou receba um webhook para saber se ela foi autorizada.
+## Conteúdo
 
-Este guia descreve a versão **1.0.13**, declarada no `pom.xml`, e os contratos encontrados no código da API `diginfe`. A existência da versão no projeto não confirma sua publicação em um repositório de artefatos.
+- [Instalação](#instalação)
+- [Configuração e autenticação](#configuração-e-autenticação)
+- [Emitindo uma NFS-e](#emitindo-uma-nfs-e)
+- [Campos da NFS-e](#campos-da-nfs-e)
+- [Consultando uma NFS-e](#consultando-uma-nfs-e)
+- [Listando NFS-e por período](#listando-nfs-e-por-período)
+- [Cancelando uma NFS-e](#cancelando-uma-nfs-e)
+- [Obtendo PDF e XML](#obtendo-pdf-e-xml)
+- [Recebendo notificações por webhook](#recebendo-notificações-por-webhook)
+- [Tratando erros](#tratando-erros)
+- [Outras requisições JSON](#outras-requisições-json)
+- [Exemplos completos](#exemplos-completos)
 
-## Índice
+## Instalação
 
-- [Instalação e requisitos](#instalação-e-requisitos)
-- [Autenticação e ambiente](#autenticação-e-ambiente)
-- [Primeira NFS-e](#primeira-nfs-e)
-- [Referência dos campos](#referência-dos-campos)
-- [Consulta e acompanhamento](#consulta-e-acompanhamento)
-- [Cancelamento](#cancelamento)
-- [Download de PDF e XML](#download-de-pdf-e-xml)
-- [Webhooks](#webhooks)
-- [Requisições genéricas](#requisições-genéricas)
-- [Tratamento de erros](#tratamento-de-erros)
-- [Limitações e resolução de problemas](#limitações-e-resolução-de-problemas)
-- [Exemplos executáveis e fontes](#exemplos-executáveis-e-fontes)
-
-## Instalação e requisitos
-
-Use **Java 8 a 11**. O projeto compila para Java 8, mas o cliente HTTP rejeita versões superiores a 11 em tempo de execução. Java 6 e 7 não executam este artefato, apesar da mensagem antiga exibida pelo cliente (`>= 6 and <= 11`).
+Requer **Java 8 a 11**.
 
 Maven:
 
@@ -35,200 +31,232 @@ Maven:
 </dependency>
 ```
 
-Gradle (Groovy):
+Gradle:
 
 ```groovy
 implementation 'br.com.digisan:digisan-java:1.0.13'
 ```
 
-Se a versão ainda não estiver disponível no repositório Maven usado pela sua aplicação, instale este checkout no repositório local:
+## Configuração e autenticação
 
-```bash
-mvn install -DskipTests
-```
+Antes de emitir, tenha uma API key DIGISAN com acesso ao prestador e configure a empresa para emissão, incluindo os dados fiscais e as credenciais exigidas pelo município.
 
-As dependências Gson, Jersey, JAX-RS e Bouncy Castle são declaradas transitivamente no `pom.xml`.
-
-## Autenticação e ambiente
-
-Obtenha uma API key Digisan com acesso ao prestador e mantenha a empresa configurada para emissão, incluindo os dados fiscais e as credenciais/certificado exigidos pelo município ou provedor. O modelo `Prestador` envia apenas o CNPJ; ele não cadastra a empresa nem envia um certificado.
-
-Inicialize a biblioteca antes de qualquer chamada:
+Defina a chave na variável de ambiente `DIGISAN_API_KEY` e inicialize a biblioteca na partida da aplicação:
 
 ```java
 import br.com.digisan.model.Digisan;
 
 String apiKey = System.getenv("DIGISAN_API_KEY");
 if (apiKey == null || apiKey.trim().isEmpty()) {
-    throw new IllegalStateException("Defina DIGISAN_API_KEY");
+    throw new IllegalStateException("Defina a variável DIGISAN_API_KEY");
 }
 Digisan.init(apiKey);
 ```
 
-O cliente adiciona automaticamente o header `x-api-key`. Guarde a chave fora do código e não a registre em logs.
+As requisições usam `https://api.digisan.com.br/api/v1` e enviam automaticamente a chave no header `x-api-key`. Mantenha a chave fora do código-fonte e dos logs.
 
-- URL base fixa: `https://api.digisan.com.br/api/v1`.
-- `Digisan.init(...)` altera uma chave **estática, compartilhada por toda a JVM**. Inicialize uma vez para a integração. Não alterne chaves por requisição em aplicações concorrentes com múltiplas contas.
-- O argumento `live` de `DigisanRequest` não altera a URL nem seleciona ambiente.
-- No código da API consultado, a emissão de NFS-e recusa chaves de homologação (`AMBIENTE_NAO_SUPORTADO`). Não use `live = false` como mecanismo de teste.
+A configuração é compartilhada por toda a aplicação Java. Inicialize uma vez; para integrações concorrentes com chaves de empresas diferentes, utilize clientes HTTP com autenticação por requisição.
 
-## Primeira NFS-e
+A emissão de NFS-e exige chave de produção. O parâmetro `live` de `DigisanRequest` não seleciona um ambiente de homologação.
 
-O exemplo completo com imports está em [examples/EmissaoNfse.java](examples/EmissaoNfse.java). Seu `main` apenas imprime o JSON; nenhuma nota é enviada.
+## Emitindo uma NFS-e
+
+Monte o prestador, o tomador e o serviço e chame `enviar()`:
 
 ```java
+import br.com.digisan.TipoPessoa;
+import br.com.digisan.model.Endereco;
+import br.com.digisan.model.IndicadorExigibilidade;
+import br.com.digisan.model.Municipio;
 import br.com.digisan.model.nfse.EnviarNfseResponse;
 import br.com.digisan.model.nfse.Nfse;
+import br.com.digisan.model.nfse.Prestador;
+import br.com.digisan.model.nfse.Servico;
+import br.com.digisan.model.nfse.Tomador;
 
-// Após Digisan.init(apiKey), usando a classe de exemplo:
-Nfse nota = EmissaoNfse.montar();
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Collections;
 
-// Substitua os dados de exemplo pelos dados reais antes de enviar.
-nota.setIdExterno("pedido-12345");
-EnviarNfseResponse resposta = nota.enviar();
-String idDigisan = resposta.getId();
-// Persista idDigisan junto ao seu pedido para consultar a situação depois.
-```
+// Execute após a inicialização da biblioteca.
+Municipio municipio = new Municipio();
+municipio.setCodigoIbge("3550308");
+municipio.setNome("São Paulo");
 
-O método `enviar()` lança `DigisanException`; trate-a conforme [Tratamento de erros](#tratamento-de-erros) ou declare-a no método chamador.
+Endereco endereco = new Endereco();
+endereco.setUf("SP");
+endereco.setMunicipio(municipio);
+endereco.setLogradouro("Rua de Exemplo");
+endereco.setNumero("100");
+endereco.setBairro("Centro");
+endereco.setCep("01001000");
 
-Antes de enviar, ajuste o CNPJ do prestador, o tomador, o endereço, os códigos de serviço e a tributação. Os dados de exemplo são ilustrativos e não representam uma configuração fiscal homologada.
+Tomador tomador = new Tomador();
+tomador.setNome("Cliente de Exemplo Ltda.");
+tomador.setTipoPessoa(TipoPessoa.JURIDICA);
+tomador.setCpfCnpj("11222333000181");
+tomador.setEmail("financeiro@example.com");
+tomador.setEndereco(endereco);
 
-A montagem do serviço usa os setters da biblioteca:
-
-```java
 Servico servico = new Servico();
 servico.setDescricao("Serviços de desenvolvimento de software");
+servico.setCnae("6201501");
 servico.setItemListaServicoLC116("01.01");
 servico.setCodigoMunicipio("3550308");
 servico.setCodigoMunicipioIncidencia("3550308");
 servico.setValorServicos(new BigDecimal("1000.00"));
-servico.setAliquotaIss(new BigDecimal("3.00")); // percentual: 3%
+servico.setAliquotaIss(new BigDecimal("3.00")); // 3%
 servico.setValorIss(new BigDecimal("30.00"));
 servico.setIssRetido(false);
 servico.setIndicadorExigibilidade(IndicadorExigibilidade.EXIGIVEL);
+
+Nfse nota = new Nfse();
+nota.setIdExterno("pedido-12345");
+nota.setCompetencia(LocalDate.now());
+nota.setPrestador(new Prestador("12345678000195"));
+nota.setTomador(tomador);
 nota.setServico(servico);
+nota.setEnviarPorEmail(false);
+nota.setMetadados(Collections.singletonMap("pedido", "pedido-12345"));
+
+EnviarNfseResponse resposta = nota.enviar();
+String idNota = resposta.getId();
 ```
 
-Use `BigDecimal` construído a partir de texto. Não passe valores monetários por `double`. A biblioteca não calcula os tributos nem valida as regras municipais antes de transmitir.
+Os dados são ilustrativos. Substitua os documentos, endereço, códigos e valores pelos dados da sua operação. O enquadramento e os tributos devem seguir a configuração do prestador e as exigências do município. Use `BigDecimal` construído a partir de texto para valores monetários e alíquotas.
 
-### Identificadores e reenvio
+O método pode lançar `DigisanException`; veja [Tratando erros](#tratando-erros).
 
-`idExterno` é o identificador do documento no seu sistema. Use um valor estável por operação e armazene a relação com o `id` retornado pela Digisan. É o `id` da Digisan que vai nas rotas de consulta, cancelamento e download.
+### Entendendo o retorno
 
-Não conte com reenvio incondicionalmente idempotente: no fluxo legado da API, pedidos com o mesmo `idExterno` podem ser reaproveitados quando estão `PENDENTE` ou `FALHA_EMISSAO`; outros estados são recusados como já processados. Se uma chamada perder a resposta, reconcilie a emissão antes de tentar outra vez, sem gerar um novo identificador automaticamente.
+A emissão é **assíncrona**. O `id` retornado identifica a solicitação recebida pela DIGISAN; a autorização será conhecida pela consulta ou por webhook.
 
-`nota.enviar()` retorna somente `EnviarNfseResponse.id`. Ele **não** preenche `nota.getId()`.
+Guarde os dois identificadores:
 
-## Referência dos campos
+| Identificador | Finalidade |
+| --- | --- |
+| `idExterno` | Identifica o documento no seu sistema. Use um valor único e estável por operação. |
+| `resposta.getId()` | Identifica o documento na DIGISAN. Use nas consultas, no cancelamento e nos downloads. |
 
-As exigências abaixo combinam os modelos da biblioteca com as validações do DTO da API. Município, provedor e cadastro do prestador podem exigir outros dados.
+O identificador da DIGISAN é obtido na resposta de `enviar()`. Se precisar dele na instância de `Nfse`, atribua-o com `nota.setId(idNota)`.
 
-### Nfse
+Se ocorrer uma falha de comunicação após o envio, verifique se a solicitação foi recebida antes de repetir. Evite criar outro `idExterno` para a mesma operação, pois isso pode gerar uma emissão duplicada.
 
-| Campo | Tipo Java | Uso |
+## Campos da NFS-e
+
+### Dados principais
+
+| Campo | Tipo | Descrição |
 | --- | --- | --- |
-| `idExterno` | `String` | Obrigatório; identificador no seu sistema. |
-| `prestador` | `Prestador` | Obrigatório; crie com `new Prestador(cnpj)`. |
-| `servico` | `Servico` | Obrigatório; dados e valores do serviço. |
-| `tomador` | `Tomador` | Opcional no DTO da API; exigência depende da operação. |
-| `competencia` | `LocalDate` | Serializada como `yyyy-MM-dd`; API usa a data atual se ausente. |
-| `enviarPorEmail` | `Boolean` | Solicita envio por email; informe o email do tomador. API usa `false` se ausente. |
-| `informacoesAdicionais` | `String` | Texto complementar. |
-| `metadados` | `Map<String, String>` | Dados de correlação retornados no webhook. |
+| `idExterno` | `String` | Obrigatório. Identificador único no seu sistema. |
+| `prestador` | `Prestador` | Obrigatório. CNPJ da empresa prestadora, previamente configurada para emissão. |
+| `servico` | `Servico` | Obrigatório. Descrição, classificação e valores do serviço. |
+| `tomador` | `Tomador` | Destinatário do serviço. Obrigatoriedade conforme a operação e o município. |
+| `competencia` | `LocalDate` | Data de competência. Se omitida, será utilizada a data atual. |
+| `enviarPorEmail` | `Boolean` | Solicita envio do PDF e XML ao tomador. Informe o email do destinatário. Padrão: `false`. |
+| `informacoesAdicionais` | `String` | Informações complementares da nota. |
+| `metadados` | `Map<String, String>` | Dados de correlação do seu sistema, retornados no webhook. |
 
 ### Tomador e endereço
 
-Se informar `tomador`, preencha `nome` e `tipoPessoa`. Para destinatários nacionais, informe `cpfCnpj` como texto; preserve zeros à esquerda. A biblioteca oferece `TipoPessoa.FISICA` e `TipoPessoa.JURIDICA`.
+Ao informar um tomador, preencha `nome` e `tipoPessoa`. Use `TipoPessoa.FISICA` para pessoa física e `TipoPessoa.JURIDICA` para pessoa jurídica, com o documento em `cpfCnpj`.
 
-Também estão disponíveis `codigoEstrangeiro`, `inscricaoEstadual`, `inscricaoMunicipal`, `telefone`, `email` e `endereco`. A API aceita `ESTRANGEIRO`, mas o enum da biblioteca não possui esse valor; use um payload via mapa quando necessário.
+Os campos disponíveis são `nome`, `cpfCnpj`, `codigoEstrangeiro`, `inscricaoEstadual`, `inscricaoMunicipal`, `telefone`, `email`, `tipoPessoa` e `endereco`.
 
-`Endereco` contém `uf`, `municipio`, `logradouro`, `complemento`, `numero`, `bairro`, `cep` e `pais`. Configure o município com `Municipio.setCodigoIbge(...)` e, se necessário, `setNome(...)`. Códigos e documentos devem ser strings.
+Para endereços nacionais, preencha `uf`, `municipio`, `logradouro`, `numero`, `bairro` e `cep`; `complemento` é opcional. Em `municipio`, informe o código IBGE com `setCodigoIbge(...)`.
 
-**Atenção a `pais`:** os campos de `Pais` não possuem `@Expose`. O serializador da biblioteca os omite, produzindo `{}`. Para enviar um país preenchido, use um mapa explícito no payload conforme [Requisições genéricas](#requisições-genéricas).
+Mantenha documentos, CEP e códigos em formato textual, preservando zeros à esquerda. Para operações com tomador estrangeiro, monte os dados por meio de [requisições JSON](#outras-requisições-json), incluindo `tipoPessoa = "ESTRANGEIRO"` e os dados de identificação e endereço exigidos para a operação.
 
 ### Serviço
 
-| Campos | Tipo Java | Uso |
+| Campo | Tipo | Descrição |
 | --- | --- | --- |
-| `descricao` | `String` | Obrigatório, não vazio. |
-| `itemListaServicoLC116` | `String` | Obrigatório; formato/código conforme município. |
-| `valorServicos` | `BigDecimal` | Obrigatório e maior que zero. |
-| `cnae`, `codigoTributacaoMunicipio` | `String` | Classificação conforme prestador e município. |
+| `descricao` | `String` | Obrigatório. Detalhamento do serviço prestado. |
+| `itemListaServicoLC116` | `String` | Obrigatório. Código do serviço conforme o município. |
+| `valorServicos` | `BigDecimal` | Obrigatório. Valor total dos serviços, maior que zero. |
+| `cnae` | `String` | CNAE relacionado ao serviço. |
+| `codigoTributacaoMunicipio` | `String` | Código de tributação municipal. |
 | `codigoMunicipio` | `String` | Código IBGE do local da prestação. |
 | `codigoMunicipioIncidencia` | `String` | Código IBGE do município de incidência do ISS. |
-| `indicadorExigibilidade` | `IndicadorExigibilidade` | Situação do ISS; API usa `1` se ausente. |
-| `issRetido` | `boolean` | Indica retenção; padrão Java `false`. |
-| `aliquotaIss`, `valorIss` | `BigDecimal` | Percentual e valor do ISS. |
-| `descontoCondicionado`, `descontoIncondicionado` | `BigDecimal` | Valores dos descontos. |
+| `indicadorExigibilidade` | `IndicadorExigibilidade` | Exigibilidade do ISS. Padrão da API: exigível. |
+| `issRetido` | `boolean` | Indica retenção do ISS. Padrão: `false`. |
+| `aliquotaIss` | `BigDecimal` | Alíquota percentual do ISS: `3.00` representa 3%. |
+| `valorIss` | `BigDecimal` | Valor do ISS. |
+| `descontoCondicionado` | `BigDecimal` | Valor do desconto condicionado. |
+| `descontoIncondicionado` | `BigDecimal` | Valor do desconto incondicionado. |
 | `valorCofins`, `valorCsll`, `valorIr`, `valorPis` | `BigDecimal` | Valores dos respectivos tributos. |
 | `codigoNbs` | `String` | Código NBS, quando aplicável. |
-| `ibscbs` | `IBSCBS` | Grupo IBS/CBS, quando aplicável. |
+| `ibscbs` | `IBSCBS` | Dados de IBS/CBS, quando aplicáveis. |
 
-O enum `IndicadorExigibilidade` é serializado com os códigos:
+O preenchimento obrigatório pode variar conforme o município e a operação. Informe os valores e códigos fiscais adequados ao seu serviço.
 
-| Constante | Código |
+Valores de `IndicadorExigibilidade`:
+
+| Constante | Situação |
 | --- | --- |
-| `EXIGIVEL` | `1` |
-| `NAO_INCIDENCIA` | `2` |
-| `ISENCAO` | `3` |
-| `EXPORTACAO` | `4` |
-| `IMUNIDADE` | `5` |
-| `EXIGIBILIDADE_SUSPENSA_POR_DECISAO_JUDICIAL` | `6` |
-| `EXIGIBILIDADE_SUSPENSA_POR_PROCESSO_ADMINISTRATIVO` | `7` |
+| `EXIGIVEL` | Exigível. |
+| `NAO_INCIDENCIA` | Não incidência. |
+| `ISENCAO` | Isenção. |
+| `EXPORTACAO` | Exportação. |
+| `IMUNIDADE` | Imunidade. |
+| `EXIGIBILIDADE_SUSPENSA_POR_DECISAO_JUDICIAL` | Exigibilidade suspensa por decisão judicial. |
+| `EXIGIBILIDADE_SUSPENSA_POR_PROCESSO_ADMINISTRATIVO` | Exigibilidade suspensa por processo administrativo. |
 
-### NBS e IBS/CBS
+### IBS/CBS
 
-Os campos abaixo estão disponíveis no código da versão 1.0.13:
+Quando o grupo for aplicável à operação, configure-o no serviço:
 
 ```java
+import br.com.digisan.model.nfse.IBSCBS;
+
 IBSCBS ibscbs = new IBSCBS();
 ibscbs.setCst("000");
 ibscbs.setCodigoClassificacaoTributaria("000001");
 ibscbs.setCodigoIndicadorOperacao("100301");
 servico.setIbscbs(ibscbs);
-// Quando aplicável: ibscbs.setTipoEnteGovernamental(...);
-// Quando aplicável: servico.setCodigoNbs(...);
 ```
 
-Os códigos são ilustrativos; use os adequados à operação e preserve zeros à esquerda. Consulte as exigências vigentes do provedor para o preenchimento fiscal.
+Os códigos acima são ilustrativos. Preserve os zeros à esquerda e utilize a classificação da sua operação. Para prestação a ente governamental, informe também `tipoEnteGovernamental` quando exigido: `"1"` para União, `"2"` para Estado, `"3"` para Distrito Federal ou `"4"` para Município.
 
-A API possui campos adicionais ausentes dos modelos da lib, como `padraoNacional`, `naturezaTributacao`, `emissao`, deduções, retenções específicas, `ibscbs.tipoOperacao` e `ibscbs.imovel`. Para esses casos, complemente um mapa. A existência de `Deducao` e `TipoDeducao` na biblioteca não inclui deduções no envio: `Servico` não tem esse atributo.
+## Consultando uma NFS-e
 
-## Consulta e acompanhamento
-
-A biblioteca não possui `Nfse.consultar()`. Use `DigisanRequest` e receba o JSON da API:
+Consulte pelo identificador retornado no envio:
 
 ```java
 import br.com.digisan.model.DigisanRequest;
 import com.google.gson.JsonObject;
 
-JsonObject consulta = new DigisanRequest("GET", "/nfse/" + idDigisan).execute();
+JsonObject consulta = new DigisanRequest("GET", "/nfse/" + idNota).execute();
 String status = consulta.get("status").getAsString();
 ```
 
-A resposta pode conter `documento`, `id`, `idExterno`, `status`, `competencia`, `criadaEm`, `dataAutorizacao`, `tomador`, `servico`, `numero`, `serie`, `lote`, `codigoVerificacao`, `mensagemRejeicao`, `cancelamento`, `pdf` e `xml`. Campos sem valor podem ser omitidos.
+Entre os campos retornados estão `id`, `idExterno`, `status`, `numero`, `serie`, `codigoVerificacao`, `competencia`, `criadaEm`, `dataAutorizacao`, `tomador`, `servico`, `pdf` e `xml`. Campos sem valor podem ser omitidos.
 
-| Situação | Ação do integrador |
+| Status | Significado |
 | --- | --- |
-| `PENDENTE`, `PROCESSAMENTO`, `AGUARDANDO_RETORNO_ENVIO` | Aguarde processamento e consulte depois. |
-| `AUTORIZADA` | Emissão concluída; documentos disponíveis. |
-| `FALHA_EMISSAO` | Leia `mensagemRejeicao` e corrija a causa antes de reenviar. |
-| `PROCESSAMENTO_CANCELAMENTO`, `AGUARDANDO_RETORNO_CANCELAMENTO` | Aguarde o resultado do cancelamento. |
-| `CANCELADA` | Cancelamento concluído. |
+| `PENDENTE`, `PROCESSAMENTO`, `AGUARDANDO_RETORNO_ENVIO` | Emissão aguardando conclusão. |
+| `AUTORIZADA` | Nota autorizada; PDF e XML disponíveis. |
+| `FALHA_EMISSAO` | Emissão com falha. Consulte `mensagemRejeicao`. |
+| `PROCESSAMENTO_CANCELAMENTO`, `AGUARDANDO_RETORNO_CANCELAMENTO` | Cancelamento aguardando conclusão. |
+| `CANCELADA` | Nota cancelada. |
 
-Esses são estados relevantes ao acompanhamento, não uma lista fechada de todos os estados fiscais. Leia também o objeto `cancelamento`: uma rejeição de cancelamento pode manter a nota como `AUTORIZADA`.
+Leia também o objeto `cancelamento`, quando presente. Um cancelamento rejeitado pode manter a nota com status `AUTORIZADA`.
 
-Prefira webhooks para notificações. Se usar consultas periódicas, aumente o intervalo entre tentativas e limite a duração do acompanhamento. A biblioteca não implementa polling ou retentativas.
+Para receber o resultado automaticamente, configure um [webhook](#recebendo-notificações-por-webhook). Se optar por consultas periódicas, estabeleça intervalos e um limite de tentativas na sua aplicação.
 
-### Listagem por período
+## Listando NFS-e por período
 
-A API oferece `GET /nfse` com paginação por cursor:
+Informe o CNPJ do prestador, o campo de data e o período desejado:
 
 ```java
+import br.com.digisan.model.DigisanRequest;
+import com.google.gson.JsonObject;
+import java.util.HashMap;
+import java.util.Map;
+
 Map<String, Object> filtros = new HashMap<>();
 filtros.put("cnpj", "12345678000195");
-filtros.put("dataReferencia", "EMISSAO"); // ou AUTORIZACAO / COMPETENCIA
+filtros.put("dataReferencia", "EMISSAO");
 filtros.put("dataInicio", "2026-08-01");
 filtros.put("dataFim", "2026-08-31");
 filtros.put("limit", 50);
@@ -236,76 +264,110 @@ filtros.put("limit", 50);
 DigisanRequest request = new DigisanRequest("GET", "/nfse");
 request.setParameters(filtros);
 JsonObject pagina = request.execute();
-// Leia itens, temMais e proximoCursor.
 ```
 
-O período é inclusivo e limitado a 31 dias; `limit` vai de 1 a 100 (padrão 50). Para a próxima página, envie **somente** `cursor`, com o valor de `proximoCursor`, sem repetir filtros nem `limit`.
+- `dataReferencia`: `EMISSAO`, `AUTORIZACAO` ou `COMPETENCIA`.
+- `dataInicio` e `dataFim`: datas inclusivas no formato `yyyy-MM-dd`, com intervalo máximo de 31 dias.
+- `limit`: de 1 a 100 documentos por página; padrão de 50.
 
-## Cancelamento
-
-**Use a rota atual da API:** `POST /nfse/{id}/cancelar`. Nesta versão, `Nfse.solicitarCancelamento(...)` chama `/nfse/cancelar/{id}`, que diverge do contrato da API consultada.
+A resposta contém `itens`, `temMais` e, quando houver outra página, `proximoCursor`. Para continuar, envie somente o cursor recebido:
 
 ```java
-import br.com.digisan.model.nfse.CodigoCancelamento;
+if (pagina.get("temMais").getAsBoolean()) {
+    Map<String, Object> parametros = new HashMap<>();
+    parametros.put("cursor", pagina.get("proximoCursor").getAsString());
 
-DigisanRequest request = new DigisanRequest("POST", "/nfse/" + idDigisan + "/cancelar");
-Map<String, Object> parametros = new HashMap<>();
-parametros.put("codigo", CodigoCancelamento.SERVICO_NAO_PRESTADO.getCodigo());
-parametros.put("motivo", "Serviço não prestado ao tomador");
-request.setParameters(parametros);
-JsonObject resposta = request.execute();
-```
-
-A nota deve estar autorizada e o cancelamento depende das regras e do suporte do município/provedor. A resposta HTTP 200 com `{"mensagem":"Cancelamento em processamento"}` confirma apenas a solicitação. Acompanhe o resultado pela consulta ou webhook.
-
-| Constante `CodigoCancelamento` | Código |
-| --- | --- |
-| `ERRO_NA_EMISSAO` | 1 |
-| `SERVICO_NAO_PRESTADO` | 2 |
-| `ERRO_DE_ASSINATURA` | 3 |
-| `DUPLICIDADE_DA_NOTA` | 4 |
-| `ERRO_DE_PROCESSAMENTO` | 5 |
-
-## Download de PDF e XML
-
-Após autorização ou cancelamento, use `GET /nfse/{id}/pdf` e `GET /nfse/{id}/xml`, autenticando com `x-api-key`.
-
-Essas rotas retornam arquivos. `DigisanRequest` e `RestClient` tentam interpretar toda resposta como JSON, portanto utilize um cliente que leia bytes. O método `baixar` em [examples/OperacoesNfse.java](examples/OperacoesNfse.java) implementa o download com `HttpURLConnection`, timeouts e verificação de HTTP:
-
-```java
-OperacoesNfse.baixar(idDigisan, "pdf", java.nio.file.Paths.get("nota.pdf"));
-OperacoesNfse.baixar(idDigisan, "xml", java.nio.file.Paths.get("nota.xml"));
-```
-
-As URLs retornadas em consultas e webhooks também apontam para essas rotas autenticadas. O exemplo não sobrescreve um arquivo existente.
-
-## Webhooks
-
-O receptor HTTP é uma rota da sua aplicação, que precisa ser acessível pela Digisan. A biblioteca não sobe um servidor para recebê-los.
-
-### Cadastro
-
-Envie `POST /webhook` com o corpo:
-
-```json
-{
-  "url": "https://seu-sistema.example/webhooks/digisan",
-  "method": "POST",
-  "headers": {
-    "Authorization": "Bearer SEGREDO_DO_SEU_RECEPTOR"
-  }
+    DigisanRequest proxima = new DigisanRequest("GET", "/nfse");
+    proxima.setParameters(parametros);
+    JsonObject proximaPagina = proxima.execute();
 }
 ```
 
-Valide esse segredo no receptor. Ele é um segredo escolhido para seu endpoint, separado da API key Digisan.
+Repita enquanto `temMais` for `true`. Nas chamadas com cursor, omita todos os demais filtros, incluindo `limit`.
 
-O cadastro retorna **HTTP 201**. `DigisanRequest.execute()` só considera HTTP 200 como sucesso e pode lançar erro mesmo após o cadastro ter sido salvo. Use `RestClient` verificando `DigisanResponse.getCode()`, como no método `cadastrarWebhook` de [examples/OperacoesNfse.java](examples/OperacoesNfse.java).
+## Cancelando uma NFS-e
 
-Existe um cadastro por empresa vinculada à chave. Para ler a configuração, use `GET /webhook`; para atualizar, `PUT /webhook` com o mesmo formato de corpo; para ativar/desativar, `PUT /webhook/status` com `{"ativo":true}` ou `{"ativo":false}`. Essas operações retornam HTTP 200 e podem usar `DigisanRequest`.
+Informe o identificador da nota na DIGISAN, o código e o motivo do cancelamento:
 
-### Recebimento
+```java
+import br.com.digisan.model.nfse.CodigoCancelamento;
+import br.com.digisan.model.nfse.Nfse;
 
-Exemplo parcial de evento de autorização:
+Nfse nota = new Nfse();
+nota.solicitarCancelamento(
+    idNota,
+    CodigoCancelamento.SERVICO_NAO_PRESTADO,
+    "Serviço não prestado ao tomador"
+);
+```
+
+A nota deve estar autorizada. O cancelamento depende das regras e dos prazos do município. O método lança `DigisanException` se a solicitação falhar.
+
+| Código | Constante |
+| --- | --- |
+| 1 | `ERRO_NA_EMISSAO` |
+| 2 | `SERVICO_NAO_PRESTADO` |
+| 3 | `ERRO_DE_ASSINATURA` |
+| 4 | `DUPLICIDADE_DA_NOTA` |
+| 5 | `ERRO_DE_PROCESSAMENTO` |
+
+O cancelamento também é assíncrono. Após a solicitação, acompanhe a consulta ou o webhook até conhecer o resultado.
+
+## Obtendo PDF e XML
+
+Os arquivos ficam disponíveis para notas autorizadas ou canceladas:
+
+| Arquivo | Rota |
+| --- | --- |
+| PDF | `GET /nfse/{id}/pdf` |
+| XML | `GET /nfse/{id}/xml` |
+
+Autentique o download com `x-api-key` e leia o corpo como bytes. Para isso, use o método `baixar` disponível no [exemplo de operações](examples/OperacoesNfse.java):
+
+```java
+import java.nio.file.Paths;
+
+OperacoesNfse.baixar(idNota, "pdf", Paths.get("nota.pdf"));
+OperacoesNfse.baixar(idNota, "xml", Paths.get("nota.xml"));
+```
+
+Esse exemplo configura timeouts, verifica o status HTTP e grava o arquivo no destino informado. O diretório deve existir e o arquivo de destino não pode existir previamente.
+
+Os campos `pdf` e `xml` retornados pela consulta e pelos webhooks contêm URLs autenticadas. Para acessá-las, envie a mesma API key.
+
+## Recebendo notificações por webhook
+
+Configure uma URL da sua aplicação para receber os resultados de emissão e cancelamento. O endpoint deve estar acessível pela DIGISAN e aceitar o método HTTP configurado.
+
+### Cadastrando o endpoint
+
+O exemplo de operações inclui o método `cadastrarWebhook`:
+
+```java
+String segredo = System.getenv("DIGISAN_WEBHOOK_SECRET");
+if (segredo == null || segredo.trim().isEmpty()) {
+    throw new IllegalStateException("Defina a variável DIGISAN_WEBHOOK_SECRET");
+}
+OperacoesNfse.cadastrarWebhook(
+    "https://seu-sistema.example/webhooks/digisan",
+    segredo
+);
+```
+
+Ele envia `POST /webhook`, verifica o retorno HTTP 201 e configura o header `Authorization: Bearer <segredo>` nas notificações. Valide esse header no receptor. Utilize um segredo próprio para o webhook, separado da API key DIGISAN.
+
+Existe um cadastro por empresa vinculada à chave. As operações de configuração são:
+
+| Operação | Método e rota | Corpo |
+| --- | --- | --- |
+| Cadastrar | `POST /webhook` | `url`, `method` e `headers` opcionais. |
+| Consultar | `GET /webhook` | Sem corpo. |
+| Atualizar | `PUT /webhook` | `url`, `method` e `headers` opcionais. |
+| Ativar ou desativar | `PUT /webhook/status` | `{"ativo":true}` ou `{"ativo":false}`. |
+
+### Processando as notificações
+
+Exemplo parcial de uma autorização:
 
 ```json
 {
@@ -315,99 +377,113 @@ Exemplo parcial de evento de autorização:
   "emissao": "2026-08-14T15:30:00Z",
   "status": "AUTORIZADA",
   "mensagem": "NFSe autorizada com sucesso",
-  "metadados": { "pedido": "pedido-12345" }
+  "metadados": {
+    "pedido": "pedido-12345"
+  }
 }
 ```
 
-Também podem vir prestador, tomador, valor líquido, numeração, código de verificação, links de PDF/XML e identificadores nacionais. O objeto `cancelamento`, quando presente, contém `status` (`CANCELADO` ou `REJEITADO`), `data` e/ou `mensagemRejeicao`.
+Conforme o evento, também são enviados prestador, tomador, valor líquido, numeração, código de verificação e URLs dos documentos. Em eventos de cancelamento, o objeto `cancelamento` informa `status` (`CANCELADO` ou `REJEITADO`), `data` e/ou `mensagemRejeicao`.
 
-**Não desserialize o evento atual diretamente em `ConteudoWebhook` usando `JSONUtils`:** esse modelo não tem `@Expose`, seu campo `cancelamento` é `LocalDateTime` em vez de objeto e não há adaptador de `LocalDateTime`. Leia como `JsonObject` ou crie um DTO compatível com o payload atual usando seu próprio serializador:
+Para ler o JSON recebido no seu endpoint:
 
 ```java
-JsonObject evento = new com.google.gson.Gson().fromJson(corpoRecebido, JsonObject.class);
-String id = evento.get("id").getAsString();
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+
+JsonObject evento = new Gson().fromJson(corpoRecebido, JsonObject.class);
+String idNota = evento.get("id").getAsString();
 String status = evento.get("status").getAsString();
+
 if (evento.has("cancelamento") && evento.get("cancelamento").isJsonObject()) {
     JsonObject cancelamento = evento.getAsJsonObject("cancelamento");
-    // Leia status e mensagemRejeicao do cancelamento separadamente.
+    String statusCancelamento = cancelamento.get("status").getAsString();
 }
 ```
 
-Persista ou enfileire o evento antes de responder com sucesso. Processe repetições sem duplicar efeitos e considere tanto o estado da nota quanto o do cancelamento; uma mesma nota pode gerar vários eventos ao longo do tempo.
+Persista ou enfileire o evento antes de responder com sucesso. Processe notificações repetidas sem duplicar efeitos no seu sistema. Considere o estado da nota e o do cancelamento: uma mesma nota pode gerar vários eventos.
 
-## Requisições genéricas
+## Tratando erros
 
-`DigisanRequest` recebe método, caminho relativo à URL base e um `Map<String, Object>`. Em GET, o mapa vira query string; em POST/PUT/DELETE, vira corpo JSON. O retorno efetivo é um `JsonElement` do Gson, apesar da assinatura genérica `<T> T`.
-
-```java
-com.google.gson.JsonElement resultado = new DigisanRequest("GET", "/nfse/cidades").execute();
-com.google.gson.JsonArray cidades = resultado.getAsJsonArray();
-```
-
-Sempre inclua `/` no início do caminho. Não repita `/api/v1` e não passe uma URL completa. A biblioteca exige inicialização com API key até para cidades, embora essas rotas sejam públicas na API.
-
-Para enviar campos que os modelos ainda não expõem:
+Trate `DigisanException` nas chamadas da biblioteca:
 
 ```java
-Map<String, Object> payload = JSONUtils.objectToMap(nota);
-payload.put("padraoNacional", true); // somente se aplicável à emissão
-DigisanRequest request = new DigisanRequest("POST", "/nfse");
-request.setParameters(payload);
-JsonObject resposta = request.execute();
-```
+import br.com.digisan.model.DigisanError;
+import br.com.digisan.model.DigisanException;
+import br.com.digisan.model.nfse.EnviarNfseResponse;
 
-Para estruturas adicionais, inclua mapas aninhados com os nomes do contrato da API. Não adicione campos a objetos Java sem verificar a serialização: `JSONUtils` só inclui campos anotados com `@Expose`. `LocalDate` tem suporte à serialização ISO; datas em mapas explícitos podem ser enviadas como strings no formato esperado pela API.
-
-## Tratamento de erros
-
-Chamadas de envio, consulta e cancelamento podem lançar `DigisanException`:
-
-```java
 try {
     EnviarNfseResponse resposta = nota.enviar();
-    // Persista resposta.getId().
-} catch (br.com.digisan.model.DigisanException erro) {
+    String idNota = resposta.getId();
+    // Armazene o identificador junto ao pedido no seu sistema.
+} catch (DigisanException erro) {
     System.err.println("HTTP: " + erro.getReturnCode());
     System.err.println(erro.getMessage());
-    for (br.com.digisan.model.DigisanError detalhe : erro.getErrors()) {
+
+    for (DigisanError detalhe : erro.getErrors()) {
         System.err.println(detalhe.getParameterName() + ": " + detalhe.getMessage());
     }
 }
 ```
 
-`getReturnCode()` pode ser `0` quando o erro ocorre antes de uma resposta HTTP. `getErrors()` pode estar vazio; `getUrl()` e `getMethod()` nem sempre são preenchidos. Uma falha de emissão posterior ao aceite aparece no estado da nota/webhook, não como exceção na chamada original.
+`getErrors()` contém os detalhes de validação, quando disponíveis. Em falhas anteriores à resposta HTTP, `getReturnCode()` pode ser `0`.
 
-O parser da biblioteca entende os formatos antigos com `message` ou `mensagens[].message`. Algumas rotas da API retornam o formato `{"codigo":"...","mensagem":"..."}`, que esse parser não trata e que pode causar `NullPointerException`. Para operações que precisam preservar esse erro, use `RestClient`, verifique `getCode()` e leia `getBody()` antes de convertê-lo. O exemplo de cadastro de webhook mostra essa abordagem.
+Uma falha de emissão após o aceite é informada na consulta ou no webhook. Consulte `mensagemRejeicao` para identificar o motivo.
 
-| Resultado | Encaminhamento |
+| Situação | Como proceder |
 | --- | --- |
-| 400 / validação | Revise os campos, a configuração fiscal e a mensagem retornada. |
-| 401 / autenticação | Confira a chave e seu estado. |
-| 404 / consulta | Confira o ID e o escopo de acesso da chave ao documento/prestador. |
-| 429 / listagem | Aguarde para consultar novamente; a API pode indicar `Retry-After`. |
-| 503 / listagem | Trate como indisponibilidade temporária. |
-| Erro de conexão ou resposta inválida | Verifique conectividade e reconcilie operações de escrita antes de repetir. |
+| Dados inválidos | Corrija os campos indicados na resposta e confira a configuração fiscal. |
+| Falha de autenticação | Verifique a chave e o acesso ao prestador. |
+| Documento não encontrado | Confira o identificador e a permissão da chave para acessar o documento. |
+| Limite de consultas excedido | Aguarde antes de consultar novamente. |
+| Indisponibilidade ou falha de conexão | Aguarde e verifique o resultado de operações já enviadas antes de repetir. |
 
-O cliente não expõe headers de resposta, incluindo `Retry-After`, e não define timeouts de conexão/leitura. Se esses controles forem necessários, utilize um cliente HTTP próprio com a mesma autenticação e o contrato da API.
+Para inspecionar diretamente o status HTTP e o corpo JSON de uma operação, utilize `RestClient` e `DigisanResponse`, como no exemplo de cadastro de webhook. Se precisar controlar timeouts ou ler headers de resposta, utilize um cliente HTTP próprio com a autenticação `x-api-key`.
 
-## Limitações e resolução de problemas
+## Outras requisições JSON
 
-| Sintoma | Causa / solução nesta versão |
-| --- | --- |
-| `Você precisa informar a API key.` | Execute `Digisan.init(...)` antes da chamada. |
-| Erro de versão Java | Use Java 8 a 11; Java 17/21 é bloqueado pelo cliente atual. |
-| Cancelamento falha pela rota | Use `POST /nfse/{id}/cancelar` via `DigisanRequest`. |
-| Cadastro de webhook salvo, mas chamada falhou | HTTP 201 é rejeitado por `DigisanRequest`; use `RestClient` e consulte o cadastro antes de repetir. |
-| Erro ao baixar PDF/XML | Leia bytes com outro cliente; a biblioteca espera JSON. |
-| País vazio ou webhook sem dados | Observe as limitações de `@Expose` e do modelo `ConteudoWebhook`. |
-| Campo necessário não existe no modelo | Monte um mapa conforme o DTO da API. |
-| Envio retornou ID, mas não há nota autorizada | Consulte o processamento e a mensagem de rejeição. |
+Use `DigisanRequest` para chamadas JSON. Informe o método, o caminho iniciado por `/` e, se necessário, os parâmetros. O caminho é relativo a `https://api.digisan.com.br/api/v1`.
 
-A biblioteca também define `https.protocols=TLSv1.2` globalmente ao criar o cliente. Não oferece configuração pública de URL base, timeout, retentativas ou chave por instância. Outros documentos fiscais da API não possuem modelos tipados neste projeto.
+- Em `GET`, os parâmetros são enviados na query string.
+- Em `POST`, `PUT` e `DELETE`, os parâmetros são enviados no corpo JSON.
+- O retorno pode ser lido como `JsonObject`, `JsonArray` ou `JsonElement`, conforme o formato da resposta.
 
-## Exemplos executáveis e fontes
+Por exemplo, para consultar os municípios disponíveis:
 
-Os exemplos usam apenas Java 8 e as dependências da biblioteca. Para compilar e visualizar o payload **sem chamar a API**, a partir da raiz do projeto:
+```java
+import br.com.digisan.model.DigisanRequest;
+import com.google.gson.JsonArray;
+
+JsonArray cidades = new DigisanRequest("GET", "/nfse/cidades").execute();
+```
+
+Inicialize a biblioteca com a API key antes dessas chamadas. Para respostas com status diferente de 200, como o cadastro de webhook com HTTP 201, use `RestClient` para verificar o status esperado.
+
+Para incluir campos adicionais de emissão, como `padraoNacional`, monte o corpo a partir da nota:
+
+```java
+import br.com.digisan.model.DigisanRequest;
+import br.com.digisan.util.JSONUtils;
+import com.google.gson.JsonObject;
+import java.util.Map;
+
+Map<String, Object> parametros = JSONUtils.objectToMap(nota);
+parametros.put("padraoNacional", true);
+
+DigisanRequest request = new DigisanRequest("POST", "/nfse");
+request.setParameters(parametros);
+JsonObject resposta = request.execute();
+String idNota = resposta.get("id").getAsString();
+```
+
+Utilize `padraoNacional` somente quando aplicável. Estruturas adicionais podem ser incluídas como mapas aninhados, seguindo os campos aceitos pela API.
+
+## Exemplos completos
+
+- [EmissaoNfse.java](examples/EmissaoNfse.java): montagem de uma NFS-e. O `main` imprime o JSON sem enviar a nota.
+- [OperacoesNfse.java](examples/OperacoesNfse.java): consulta, cancelamento, cadastro de webhook e download dos documentos.
+
+Para compilar e executar a montagem local do exemplo, na raiz deste repositório:
 
 ```bash
 mvn compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
@@ -416,12 +492,4 @@ javac -encoding UTF-8 -cp "target/classes:$(cat target/classpath.txt)" -d target
 java -cp "target/examples:target/classes:$(cat target/classpath.txt)" EmissaoNfse
 ```
 
-Os comandos acima usam o separador de classpath de Linux/macOS. No Windows, adapte-o para `;`.
-
-- [EmissaoNfse.java](examples/EmissaoNfse.java): montagem de nota e impressão do JSON, sem acesso à rede.
-- [OperacoesNfse.java](examples/OperacoesNfse.java): métodos de consulta, cancelamento, cadastro de webhook e download; executam operações reais quando chamados após inicialização.
-- [pom.xml](pom.xml): versão, compilação e dependências.
-- [Nfse.java](src/main/java/br/com/digisan/model/nfse/Nfse.java), [DigisanRequest.java](src/main/java/br/com/digisan/model/DigisanRequest.java) e [RestClient.java](src/main/java/br/com/digisan/model/RestClient.java): comportamento do SDK.
-- [JSONUtils.java](src/main/java/br/com/digisan/util/JSONUtils.java): regras de serialização.
-
-Para atualizar este guia, confira no repositório da API `diginfe` os arquivos sob `src/main/java/br/com/digisan/diginfe/`: `api/v2/api/NFSeAPI.java`, `api/v2/controller/NFSeV2Controller.java`, `api/v2/controller/WebhookController.java`, os DTOs de NFS-e/webhook e `api/v2/service/nfse/EnfileiraNFSe.java`. O pacote interno `api.v2` continua expondo as rotas públicas em `/api/v1`.
+Os comandos usam o separador de classpath do Linux/macOS. No Windows, utilize `;` no lugar de `:`.
